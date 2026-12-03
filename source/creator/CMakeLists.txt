@@ -2042,6 +2042,26 @@ install(
   DESTINATION ${TARGETDIR_VER}
 )
 
+# TWI BEGIN CUSTOM - preinstall the Maya Workflow Kit as a system extension.
+# The folder name must stay the extension id (`allset`).
+set(_twi_maya_kit ${CMAKE_SOURCE_DIR}/extern/maya-workflow-kit-for-blender/src/allset)
+if(EXISTS ${_twi_maya_kit}/blender_manifest.toml)
+  install(
+    DIRECTORY ${_twi_maya_kit}
+    DESTINATION ${TARGETDIR_VER}/extensions/system
+    PATTERN "__pycache__" EXCLUDE
+    PATTERN ".ruff_cache" EXCLUDE
+    PATTERN "*.blend1" EXCLUDE
+  )
+else()
+  message(WARNING
+    "Maya Workflow Kit is not checked out, this build will not include it. Run: "
+    "git submodule update --init extern/maya-workflow-kit-for-blender"
+  )
+endif()
+unset(_twi_maya_kit)
+# TWI END CUSTOM
+
 # Install more files specified elsewhere.
 delayed_do_install(${TARGETDIR_VER})
 

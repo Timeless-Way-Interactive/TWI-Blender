@@ -460,12 +460,27 @@ bUserExtensionRepo *BKE_preferences_extension_repo_add_default_system(UserDef *u
   return repo;
 }
 
+/* TWI BEGIN CUSTOM - ship the Poly Hammer repository (pro Character DNA) with our build. */
+static void preferences_extension_repo_add_default_polyhammer(UserDef *userdef)
+{
+  bUserExtensionRepo *repo = BKE_preferences_extension_repo_add(
+      userdef, "Poly Hammer", "polyhammer", "");
+  STRNCPY(repo->remote_url, "https://api.portal.polyhammer.com/v1/blender-extensions");
+  /* Each user enters their own access token in the preferences: never set one here,
+   * this fork is public. No sync on startup, as that fails until a token is entered. */
+  repo->flag |= USER_EXTENSION_REPO_FLAG_USE_REMOTE_URL | USER_EXTENSION_REPO_FLAG_USE_ACCESS_TOKEN;
+}
+/* TWI END CUSTOM */
+
 void BKE_preferences_extension_repo_add_defaults_all(UserDef *userdef)
 {
   BLI_assert(userdef->extension_repos.is_empty());
   BKE_preferences_extension_repo_add_default_remote(userdef);
   BKE_preferences_extension_repo_add_default_user(userdef);
   BKE_preferences_extension_repo_add_default_system(userdef);
+  /* TWI BEGIN CUSTOM - added last so the stock repositories keep their order. */
+  preferences_extension_repo_add_default_polyhammer(userdef);
+  /* TWI END CUSTOM */
 }
 
 void BKE_preferences_extension_repo_name_set(UserDef *userdef,

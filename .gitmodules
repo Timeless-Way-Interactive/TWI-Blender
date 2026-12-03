@@ -23,3 +23,11 @@
 	path = lib/windows_arm64
 	url = https://projects.blender.org/blender/lib-windows_arm64.git
 	branch = blender-v5.3-release
+[submodule "character-dna-addon"]
+	path = extern/character-dna-addon
+	url = https://github.com/poly-hammer/character-dna-addon.git
+	branch = main
+[submodule "maya-workflow-kit-for-blender"]
+	path = extern/maya-workflow-kit-for-blender
+	url = https://github.com/Timeless-Way-Interactive/maya-workflow-kit-for-blender.git
+	branch = master

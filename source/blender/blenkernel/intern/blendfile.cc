@@ -1548,6 +1548,23 @@ UserDef *BKE_blendfile_userdef_from_defaults()
     }
   }
 
+  /* TWI BEGIN CUSTOM - enable our preinstalled system extensions, only when the build has them
+   * (the Maya kit needs its submodule, Character DNA is added by packaging from a private repo). */
+  {
+    const char *extensions[][2] = {
+        {"system/allset", "bl_ext.system.allset"}, /* Maya Workflow Kit. */
+        {"system/character_dna", "bl_ext.system.character_dna"},
+    };
+    for (int i = 0; i < ARRAY_SIZE(extensions); i++) {
+      if (BKE_appdir_folder_id(BLENDER_SYSTEM_EXTENSIONS, extensions[i][0])) {
+        bAddon *addon = BKE_addon_new();
+        STRNCPY_UTF8(addon->module, extensions[i][1]);
+        BLI_addtail(&userdef->addons, addon);
+      }
+    }
+  }
+  /* TWI END CUSTOM */
+
   /* Theme. */
   {
     bTheme *btheme = MEM_new_uninitialized<bTheme>(__func__);
