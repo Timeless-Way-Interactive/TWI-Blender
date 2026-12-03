@@ -1,0 +1,6 @@
+# TWI BEGIN CUSTOM - our GitHub fork does not host Blender's LFS files, so fetch them from
+# projects.blender.org. Pushes still go to the fork.
+[lfs]
+	url = https://projects.blender.org/blender/blender.git/info/lfs
+	pushurl = https://github.com/Timeless-Way-Interactive/TWI-Blender.git/info/lfs
+# TWI END CUSTOM
