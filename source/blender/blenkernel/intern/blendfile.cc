@@ -1553,7 +1553,7 @@ UserDef *BKE_blendfile_userdef_from_defaults()
   {
     const char *extensions[][2] = {
         {"system/allset", "bl_ext.system.allset"}, /* Maya Workflow Kit. */
-        {"system/character_dna", "bl_ext.system.character_dna"},
+        {"system/character_dna_pro", "bl_ext.system.character_dna_pro"},
     };
     for (int i = 0; i < ARRAY_SIZE(extensions); i++) {
       if (BKE_appdir_folder_id(BLENDER_SYSTEM_EXTENSIONS, extensions[i][0])) {
