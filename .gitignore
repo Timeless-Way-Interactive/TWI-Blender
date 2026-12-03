@@ -1,3 +1,8 @@
+# TWI BEGIN CUSTOM - the shortcut our Setup creates next to the app it builds into /install/
+/TWI Blender.lnk
+/TWI Blender.app
+# TWI END CUSTOM
+
 # generic files to ignore
 .*
 

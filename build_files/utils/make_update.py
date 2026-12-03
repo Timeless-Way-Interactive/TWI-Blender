@@ -151,7 +151,12 @@ def get_submodule_directories(args: argparse.Namespace) -> "tuple[Path, ...]":
 
     submodule_directories_output = check_output(
         [args.git_command, "config", "--file", str(dot_modules), "--get-regexp", "path"])
-    return tuple([Path(line.split(' ', 1)[1]) for line in submodule_directories_output.strip().splitlines()])
+    directories = [Path(line.split(' ', 1)[1]) for line in submodule_directories_output.strip().splitlines()]
+    # TWI BEGIN CUSTOM - our extern/ submodules are add-ons, not Blender libraries. Their names differ from their
+    # paths, which made `make update` exit with an error, and Setup checks them out itself.
+    directories = [directory for directory in directories if directory.parts[0] != "extern"]
+    # TWI END CUSTOM
+    return tuple(directories)
 
 
 def ensure_git_lfs(args: argparse.Namespace) -> None:
