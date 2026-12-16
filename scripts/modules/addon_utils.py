@@ -547,6 +547,15 @@ def enable(module_name, *, default_set=False, persistent=False, refresh_handled=
 
         # 3) Try run the modules register function.
         try:
+            if module_name in {"bl_ext.system.character_dna_pro", "bl_ext.system.allset"}:
+                # TWI integrations use the extension's own registration and reload lifecycle.
+                try:
+                    from _twi import prepare_extension
+                    prepare_extension(mod)
+                except Exception:
+                    import traceback
+                    print("TWI body controls unavailable for", module_name)
+                    traceback.print_exc()
             mod.register()
         except Exception as ex:
             print("Exception in module register():", (mod_file or module_name))

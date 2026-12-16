@@ -16,6 +16,7 @@ motion tracking and video editing.
 Project Pages
 -------------
 
+- [TWI MetaHuman body controls for Character DNA Pro](tests/python/twi_control_rig/README.md)
 - [Main Website](https://www.blender.org)
 - [Reference Manual](https://docs.blender.org/manual/en/latest/index.html)
 - [User Community](https://www.blender.org/community/)
