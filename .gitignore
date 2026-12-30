@@ -5,6 +5,9 @@
 
 # generic files to ignore
 .*
+# TWI BEGIN CUSTOM - our workflows
+!/.github/
+# TWI END CUSTOM
 
 # python temp paths
 __pycache__/

@@ -88,6 +88,13 @@ endif()
 if(WIN32)
   set(CPACK_PACKAGE_INSTALL_DIRECTORY "Blender Foundation/Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
   set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "Blender Foundation/Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
+  # TWI BEGIN CUSTOM - our own product identity. The upgrade GUID below is derived from the install
+  # directory: with the stock one, our installer would replace an official Blender of the same version.
+  set(CPACK_PACKAGE_NAME "TWI Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
+  set(CPACK_PACKAGE_VENDOR "Timeless Way Interactive")
+  set(CPACK_PACKAGE_INSTALL_DIRECTORY "Timeless Way Interactive/TWI Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
+  set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "${CPACK_PACKAGE_INSTALL_DIRECTORY}")
+  # TWI END CUSTOM
 
   set(CPACK_NSIS_MUI_ICON ${CMAKE_SOURCE_DIR}/release/windows/icons/winblender.ico)
   set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
@@ -115,6 +122,12 @@ endif()
 
 set(CPACK_PACKAGE_EXECUTABLES "blender-launcher" "Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
 set(CPACK_CREATE_DESKTOP_LINKS "blender-launcher" "Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
+# TWI BEGIN CUSTOM - tell our shortcuts apart from the official ones.
+if(WIN32)
+  set(CPACK_PACKAGE_EXECUTABLES "blender-launcher" "TWI Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
+  set(CPACK_CREATE_DESKTOP_LINKS "blender-launcher" "TWI Blender ${MAJOR_VERSION}.${MINOR_VERSION}")
+endif()
+# TWI END CUSTOM
 
 include(CPack)
 

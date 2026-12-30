@@ -1,0 +1,245 @@
+# Builds the TWI Blender installer for Windows and publishes it as a GitHub release, so that nobody
+# needs Visual Studio to get our Blender.
+#
+# Release: push a tag named twi-v<Blender version>-<n>, for example twi-v5.3.1-1. The Blender version
+# must match BKE_blender_version.h; <n> counts our releases of that version.
+# Trial run: start it by hand (Actions > Release installer > Run workflow). The installer is then only
+# attached to the run. A trial run on the default branch also fills the compiler cache releases start
+# from: GitHub does not share a cache written by one tag with another.
+#
+# The licensed add-ons (TWI-Blender-Addons) are never included: this repository and its releases are
+# public. Like the build Setup makes, Cycles renders on the CPU; GPU kernels need the vendor SDKs.
+
+name: Release installer
+
+on:
+  push:
+    tags: ['twi-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    # Pinned: this image has Visual Studio 2022, WiX 3 and Ninja.
+    runs-on: windows-2022
+    timeout-minutes: 360
+    outputs:
+      package: ${{ steps.version.outputs.package }}
+      version: ${{ steps.version.outputs.version }}
+    env:
+      # Short and fixed: Blender has deep paths, and the compiler cache depends on the location.
+      SOURCE: C:\twi\blender
+      BUILD: C:\twi\build
+      SCCACHE_DIR: C:\twi\sccache
+      SCCACHE_CACHE_SIZE: 3G
+      SCCACHE_VERSION: v0.23.0
+      SCCACHE_SHA256: 7c206a459043cedd80071427ab405001db4dc839fef9eb39989f24246d3d201e
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # By hand rather than actions/checkout, which only checks out below the workspace.
+      - name: Download the source
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:GIT_LFS_SKIP_SMUDGE = '1'
+          git config --global core.longpaths true
+          git init --quiet $env:SOURCE
+          Set-Location $env:SOURCE
+          git remote add origin "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY.git"
+          git fetch --quiet --depth 1 origin $env:GITHUB_SHA
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Check the version
+        id: version
+        run: |
+          $header = Get-Content -Raw "$env:SOURCE\source\blender\blenkernel\BKE_blender_version.h"
+          if ($header -notmatch '(?m)^#define BLENDER_VERSION (\d+)\s*$') { throw 'BLENDER_VERSION not found' }
+          $number = [int]$Matches[1]
+          if ($header -notmatch '(?m)^#define BLENDER_VERSION_PATCH (\d+)\s*$') { throw 'BLENDER_VERSION_PATCH not found' }
+          $version = "$([math]::Floor($number / 100)).$($number % 100).$($Matches[1])"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -notmatch "^twi-v$([regex]::Escape($version))-(\d+)$") {
+              throw "Tag $env:GITHUB_REF_NAME does not fit this source: expected twi-v$version-<n>"
+            }
+            $package = "twi-blender-$version-$($Matches[1])"
+          } else {
+            $package = "twi-blender-$version-$($env:GITHUB_SHA.Substring(0, 8))"
+          }
+          "version=$version", "package=$package" | Tee-Object -Append $env:GITHUB_OUTPUT
+
+      - name: Download the libraries and asset files
+        run: |
+          function Invoke-Retry([scriptblock]$command) {
+            foreach ($attempt in 1..4) {
+              & $command
+              if ($LASTEXITCODE -eq 0) { return }
+              if ($attempt -lt 4) { Write-Host "Attempt $attempt failed, retrying"; Start-Sleep (30 * $attempt) }
+            }
+            throw "Failed: $command"
+          }
+          $env:GIT_LFS_SKIP_SMUDGE = '1'
+          Set-Location $env:SOURCE
+          # Named one by one, never --recursive: the other submodules are for other platforms, or
+          # contain one we cannot access.
+          git config submodule.lib/windows_x64.update checkout
+          Invoke-Retry { git submodule update --init --depth 1 -- lib/windows_x64 extern/maya-workflow-kit-for-blender }
+          # Anonymous, from projects.blender.org (.lfsconfig).
+          Invoke-Retry { git lfs pull --exclude=tests }
+          Invoke-Retry { git -C lib/windows_x64 lfs pull }
+          # Second copies of the files just checked out, several GB of them.
+          Remove-Item -Recurse -Force .git\modules\lib\windows_x64\lfs\objects
+          Get-PSDrive C | Format-Table Used, Free
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: sccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sccache-windows-
+
+      - name: Install sccache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = "sccache-$env:SCCACHE_VERSION-x86_64-pc-windows-msvc"
+          Set-Location $env:RUNNER_TEMP
+          gh release download $env:SCCACHE_VERSION --repo mozilla/sccache --pattern "$name.zip"
+          if ((Get-FileHash "$name.zip").Hash -ne $env:SCCACHE_SHA256) { throw 'sccache: unexpected checksum' }
+          Expand-Archive "$name.zip" -DestinationPath sccache
+          $exe = Get-ChildItem sccache -Recurse -Filter sccache.exe | Select-Object -First 1
+          $exe.DirectoryName | Add-Content $env:GITHUB_PATH
+
+      - name: Set up Visual Studio
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'Visual Studio 2022 with C++ was not found' }
+          $before = @{}
+          Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $after = cmd.exe /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64 >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw 'vcvarsall.bat failed' }
+          foreach ($line in $after) {
+            $name, $value = $line -split '=', 2
+            if ($name -and $before[$name] -cne $value) { "$name=$value" | Add-Content $env:GITHUB_ENV }
+          }
+
+      - name: Configure
+        run: |
+          cmake -S $env:SOURCE -B $env:BUILD -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DWITH_WINDOWS_SCCACHE=ON `
+            -DWITH_WINDOWS_RELEASE_PDB=OFF `
+            -DCPACK_OVERRIDE_PACKAGENAME=${{ steps.version.outputs.package }}
+
+      # Stops before the job's limit, so that the cache is saved and "Re-run failed jobs" continues
+      # from there.
+      - name: Build
+        timeout-minutes: 285
+        run: |
+          ninja -C $env:BUILD install
+          $exit = $LASTEXITCODE
+          sccache --show-stats
+          exit $exit
+
+      - name: Stop the compiler cache
+        if: always()
+        continue-on-error: true
+        run: sccache --stop-server
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: sccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Package the installer
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          Set-Location $env:BUILD
+          cpack -G WIX -C Release -B "$env:BUILD\dist"
+          Get-ChildItem dist\*.msi | Format-Table Name, Length
+
+      - name: Install it and start Blender
+        run: |
+          $msi = "$env:BUILD\dist\${{ steps.version.outputs.package }}-windows64.msi"
+          $log = "$env:RUNNER_TEMP\install.log"
+          $setup = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$log`""
+          if ($setup.ExitCode -ne 0) {
+            Get-Content $log -Tail 80
+            throw "The installer failed (exit code $($setup.ExitCode))"
+          }
+          $blender = Get-Item "$env:ProgramFiles\Timeless Way Interactive\TWI Blender *\blender.exe"
+          $check = @'
+          import bpy, os, sys
+          expected = sys.argv[-1]
+          found = ".".join(map(str, bpy.app.version))
+          kit = os.path.join(bpy.utils.resource_path("LOCAL"), "extensions", "system", "allset", "blender_manifest.toml")
+          assert found == expected, f"version {found}, expected {expected}"
+          assert os.path.isfile(kit), f"Maya Workflow Kit is missing: {kit}"
+          print("Installed TWI Blender", found, "starts and has the Maya Workflow Kit")
+          '@
+          $script = "$env:RUNNER_TEMP\check_install.py"
+          Set-Content $script $check
+          & $blender.FullName --background --factory-startup --python-exit-code 1 --python $script -- ${{ steps.version.outputs.version }}
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer-windows
+          path: C:\twi\build\dist\*.msi
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer-windows
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.windows.outputs.version }}
+          PACKAGE: ${{ needs.windows.outputs.package }}
+        run: |
+          set -euo pipefail
+          installer="dist/$PACKAGE-windows64.msi"
+          test -s "$installer"
+          cat > notes.md <<EOF
+          TWI Blender $VERSION for Windows, with the Maya Workflow Kit preinstalled.
+
+          Download \`$PACKAGE-windows64.msi\` and run it. It installs next to an official Blender and
+          replaces an earlier TWI Blender of the same series. The installer is not signed, so Windows
+          may ask for confirmation (More info > Run anyway).
+
+          - Character DNA Pro is licensed and not included.
+          - Cycles renders on the CPU in this build.
+
+          This is an unofficial build of Blender, licensed under the GNU GPL v3 or later. Its source
+          is this repository at commit $GITHUB_SHA.
+          EOF
+          # A draft until the upload is complete, so nobody finds a release without its installer.
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+            test "$draft" = true || { echo "::error::$GITHUB_REF_NAME is already published"; exit 1; }
+            gh release upload "$GITHUB_REF_NAME" "$installer" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$installer" --verify-tag --draft \
+              --title "TWI Blender ${PACKAGE#twi-blender-}" --notes-file notes.md
+          fi
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
