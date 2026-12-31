@@ -138,7 +138,7 @@ jobs:
             -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
             -DWITH_WINDOWS_SCCACHE=ON `
             -DWITH_WINDOWS_RELEASE_PDB=OFF `
-            -DCPACK_OVERRIDE_PACKAGENAME=${{ steps.version.outputs.package }}
+            "-DCPACK_OVERRIDE_PACKAGENAME=${{ steps.version.outputs.package }}"
 
       # Stops before the job's limit, so that the cache is saved and "Re-run failed jobs" continues
       # from there.
